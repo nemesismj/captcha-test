@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="ru">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>reCAPTCHA v2 Test</title>
+
+    <!-- Google reCAPTCHA v2 -->
+    <script src="https://www.google.com/recaptcha/api.js" async defer></script>
+
+    <style>
+        body { font-family: Arial, sans-serif; margin: 24px; }
+        .row { margin: 12px 0; }
+        pre { background: #f6f8fa; padding: 12px; border-radius: 8px; overflow: auto; }
+        button { padding: 10px 14px; cursor: pointer; }
+        input[type="text"] { width: 520px; max-width: 100%; padding: 8px; }
+    </style>
+</head>
+<body>
+<h2>reCAPTCHA v2 → Verify через ваш сервис</h2>
+
+<div class="row">
+    <label>Verify URL (ваш endpoint):</label><br />
+    <input id="verifyUrl" type="text" value="http://localhost:8080/api/v1/captcha/verify" />
+</div>
+
+<div class="row">
+    <label>action_name:</label><br />
+    <input id="actionName" type="text" value="captcha_verify" />
+</div>
+
+<div class="row">
+    <!-- Вставь свой SITE KEY сюда -->
+    <div class="g-recaptcha" data-sitekey="6Lc1a1IsAAAAALKfumwFvsnnEBy-zPgeYyW-vYNH"></div>
+</div>
+
+<div class="row">
+    <button id="btnVerify">Проверить капчу</button>
+    <button id="btnReset" type="button">Сбросить</button>
+</div>
+
+<div class="row">
+    <strong>Token (g-recaptcha-response):</strong>
+    <pre id="tokenBox">(появится после прохождения)</pre>
+</div>
+
+<div class="row">
+    <strong>Ответ сервиса:</strong>
+    <pre id="resultBox">—</pre>
+</div>
+
+<script>
+    const tokenBox = document.getElementById('tokenBox');
+    const resultBox = document.getElementById('resultBox');
+
+    function getToken() {
+        // reCAPTCHA v2 checkbox кладёт токен сюда:
+        return (document.querySelector('[name="g-recaptcha-response"]') || {}).value || '';
+    }
+
+    async function verifyCaptcha() {
+        const token = getToken();
+        tokenBox.textContent = token || '(нет токена — пройдите капчу)';
+
+        if (!token) {
+            resultBox.textContent = 'Нет токена. Пройдите reCAPTCHA.';
+            return;
+        }
+
+        const verifyUrl = document.getElementById('verifyUrl').value.trim();
+        const actionName = document.getElementById('actionName').value.trim();
+
+        const payload = {
+            action_name: actionName,
+            captcha_token: token,
+            // remote_ip можно НЕ отправлять из браузера — это небезопасно.
+            // Лучше пусть ваш backend берёт IP из x-real-ip / req.RemoteAddr.
+            remote_ip: ""
+        };
+
+        resultBox.textContent = 'Отправляю запрос...\n' + JSON.stringify(payload, null, 2);
+
+        try {
+            const resp = await fetch(verifyUrl, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload),
+                // если у вас CORS/куки/авторизация — может понадобиться:
+                // credentials: 'include'
+            });
+
+            const text = await resp.text();
+            let json;
+            try { json = JSON.parse(text); } catch (_) { json = { raw: text }; }
+
+            resultBox.textContent =
+                `HTTP ${resp.status}\n` +
+                JSON.stringify(json, null, 2);
+
+        } catch (e) {
+            resultBox.textContent = 'Ошибка fetch: ' + (e && e.message ? e.message : String(e));
+        }
+    }
+
+    function resetCaptcha() {
+        if (window.grecaptcha) {
+            window.grecaptcha.reset();
+        }
+        tokenBox.textContent = '(сброшено)';
+        resultBox.textContent = '—';
+    }
+
+    document.getElementById('btnVerify').addEventListener('click', verifyCaptcha);
+    document.getElementById('btnReset').addEventListener('click', resetCaptcha);
+
+    // автообновление токена бокса (удобно)
+    setInterval(() => {
+        const t = getToken();
+        if (t) tokenBox.textContent = t;
+    }, 800);
+</script>
+</body>
+</html>
